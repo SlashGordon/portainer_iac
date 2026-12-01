@@ -17,8 +17,11 @@
 #   - About 4 GB RAM and 2 CPU cores free while the emulator runs.
 #
 # The runner runs up to 4 jobs at once (capacity in gitea.yml) but there is only
-# one emulator. Workflows that use it must not run in parallel, see the
-# concurrency group in the example workflow in the repo that runs the tests.
+# one emulator, and Maestro drives whatever is on its screen. The release jobs of
+# the games and apps take turns: tools/ci/emulator-test.sh in each repository
+# holds a lock on the device (/data/local/tmp/ci-emulator-lock) while it tests,
+# and the others wait for it. Gitea's concurrency groups would only count within
+# one repository.
 
 services:
   android-emulator:

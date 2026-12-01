@@ -18,7 +18,7 @@ services:
       retries: 3
 
   runner:
-    image: gitea/act_runner:latest
+    image: docker.gitea.com/runner:latest
     container_name: gitea-runner
     restart: always
     depends_on: [gitea]
@@ -75,10 +75,8 @@ configs:
       container:
         network: cloudflare
         valid_volumes:
-            - "howtolosemoney-content-dev"
             - "gitea-build-data"
             - "portfoliomanager-content-dev"
             - "druckzugpro-content-dev"
             - "patioplanner-content-dev"
-            - "html-to-markdown-content-dev"
             - "fuseplan-content-dev"

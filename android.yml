@@ -1,0 +1,54 @@
+# Android emulator for integration tests in Gitea Actions.
+#
+# The Gitea runner starts every job container in the `cloudflare` network
+# (container.network in gitea.yml), so jobs reach the emulator by name:
+#
+#   adb connect android-emulator:5555
+#
+# ADB is therefore not published on the host. ADB has no authentication and
+# Docker port mappings bypass ufw, so a published 5555 would give everyone who
+# can reach the host full control of the device.
+#
+# noVNC on port 6080 shows the screen live: http://<docker-host>:6080
+#
+# Requirements on the Docker host:
+#   - /dev/kvm must exist. If the host is a Proxmox VM, set its CPU type to
+#     "host" (nested virtualization), otherwise the container does not start.
+#   - About 4 GB RAM and 2 CPU cores free while the emulator runs.
+#
+# The runner runs up to 4 jobs at once (capacity in gitea.yml) but there is only
+# one emulator. Workflows that use it must not run in parallel, see the
+# concurrency group in the example workflow in the repo that runs the tests.
+
+services:
+  android-emulator:
+    image: budtmo/docker-android:emulator_14.0
+    container_name: android-emulator
+    restart: unless-stopped
+    privileged: true
+    devices:
+      - /dev/kvm:/dev/kvm
+    environment:
+      EMULATOR_DEVICE: "Samsung Galaxy S10"
+      WEB_VNC: "true"
+      APPIUM: "false"
+      EMULATOR_ADDITIONAL_ARGS: "-no-snapshot-save -gpu swiftshader_indirect"
+    ports:
+      - "6080:6080" # noVNC web UI
+    volumes:
+      - android_avd:/home/androidusr
+    shm_size: 2g
+    networks: [cloudflare]
+    healthcheck:
+      test: ["CMD-SHELL", "adb shell getprop sys.boot_completed | grep -q 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5m
+
+networks:
+  cloudflare:
+    external: true
+
+volumes:
+  android_avd:

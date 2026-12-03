@@ -85,7 +85,12 @@ services:
       EMULATOR_DEVICE: "Samsung Galaxy S10"
       WEB_VNC: "true"
       APPIUM: "false"
-      EMULATOR_ADDITIONAL_ARGS: "-no-snapshot-save -gpu swiftshader_indirect"
+      # swangle draws GLES with ANGLE on SwiftShader's Vulkan. The older
+      # swiftshader_indirect (legacy SwiftShader GLES) made qemu die with SIGSEGV
+      # during the WebGL games' Maestro flows: twice in the release jobs and once
+      # in two test runs of The Undernet. swangle passed four runs of that flow
+      # without a crash, but the flow took about 5 minutes instead of 3.5.
+      EMULATOR_ADDITIONAL_ARGS: "-no-snapshot-save -gpu swangle"
     ports:
       - "6080:6080" # noVNC web UI
     volumes:

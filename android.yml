@@ -15,6 +15,9 @@
 #   - /dev/kvm must exist. If the host is a Proxmox VM, set its CPU type to
 #     "host" (nested virtualization), otherwise the container does not start.
 #   - About 4 GB RAM and 2 CPU cores free while the emulator runs.
+#   - About 14 GB disk: the image takes 11.3 GB unpacked and the device in the
+#     android_avd volume 2.3 GB. When the disk fills up (parallel Android builds
+#     of the runner can do that), the emulator's logs show "No space left on device".
 #
 # The runner runs up to 4 jobs at once (capacity in gitea.yml) but there is only
 # one emulator, and Maestro drives whatever is on its screen. The release jobs of
@@ -31,6 +34,53 @@ services:
     privileged: true
     devices:
       - /dev/kvm:/dev/kvm
+    # The command replaces the image's start script (run.sh) with two additions.
+    #
+    # It starts as root to undo what a previous start of the same container left
+    # behind. After the image's start code has taken /dev/kvm, it runs
+    # "sudo sed -i '1d' /etc/passwd" and deletes root's entry; on the next start
+    # sudo fails with "unknown user root". A killed emulator also leaves its lock
+    # files, and Xvfb and the emulator take them for a running instance because
+    # the process IDs they hold are in use again ("Running multiple emulators with
+    # the same AVD"). Nothing runs yet at this point, so every lock is stale.
+    # Everything else runs as androidusr (1300:1301), as in the image.
+    #
+    # Then a watchdog runs. The image's supervisord only watches the wrapper process
+    # that starts the emulator. When the emulator itself dies, the wrapper keeps
+    # running, the container stays up without a device and Docker does not restart
+    # unhealthy containers. The watchdog ends the container instead and
+    # restart: unless-stopped starts the emulator again. A job that held the lock
+    # loses it after 180 s without heartbeat (emulator-test.sh).
+    #
+    # The user is numeric because Docker cannot look up the name root once the
+    # entry is gone; docker exec and the healthcheck would fail with "no users found".
+    # $$ is a $ for the shell; Compose would replace a single $ with a variable.
+    user: "0:0"
+    command:
+      - |
+        grep -q '^root:' /etc/passwd || sed -i '1i root:x:0:0:root:/root:/bin/bash' /etc/passwd
+        rm -rf /tmp/.X*-lock /tmp/.X11-unix/X* /tmp/netsim.ini*.lock
+        find /home/androidusr/emulator -name '*.lock' -exec rm -rf {} + 2>/dev/null
+        as_user() { HOME=/home/androidusr setpriv --reuid=1300 --regid=1301 --clear-groups "$$@"; }
+        as_user "$$APP_PATH/mixins/scripts/run.sh" &
+        run=$$!
+        trap 'kill -TERM "$$run"; wait "$$run"; exit 0' TERM INT
+        nap() { sleep "$$1" & wait $$!; }
+        booted() { [ "$$(as_user timeout 20 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; }
+        tries=0
+        until booted; do
+          tries=$$((tries + 1))
+          if [ "$$tries" -gt 80 ]; then echo "watchdog: no boot after 20 minutes, restarting"; exit 1; fi
+          nap 15
+        done
+        echo "watchdog: emulator booted"
+        fails=0
+        while kill -0 "$$run" 2>/dev/null; do
+          nap 60
+          if booted; then fails=0; else fails=$$((fails + 1)); fi
+          if [ "$$fails" -ge 3 ]; then echo "watchdog: emulator gone for 3 minutes, restarting"; exit 1; fi
+        done
+        exit 1
     environment:
       EMULATOR_DEVICE: "Samsung Galaxy S10"
       WEB_VNC: "true"

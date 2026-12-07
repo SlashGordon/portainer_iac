@@ -74,6 +74,12 @@ configs:
 
       container:
         network: cloudflare
+        # The runner takes up to 4 jobs at once. When several release builds ran at once, the
+        # Android emulator (android.yml, software rendering) got so little CPU that its launcher, System UI
+        # and system server stopped answering, and their "isn't responding" dialogs covered the apps in the
+        # emulator tests. Jobs get a quarter of the default CPU weight: alone they still use every core, but
+        # under load the emulator (default weight 1024) gets about half of the host.
+        options: --cpu-shares=256
         valid_volumes:
             - "gitea-build-data"
             - "portfoliomanager-content-dev"

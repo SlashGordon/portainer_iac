@@ -1,0 +1,63 @@
+# Claude Code UI (CloudCLI, github.com/siteboon/claudecodeui): web and mobile UI for Claude Code
+# with chat, file tree, git and a shell, to work on the projects from anywhere.
+#
+# Portainer builds the image from claudecodeui/Dockerfile on every deploy (pull_policy: build,
+# cached when nothing changed). Deploy this stack from the Git repository, not the web editor,
+# so the build context exists. To update CloudCLI or Claude Code, bump the versions in the
+# Dockerfile and redeploy.
+#
+# Exposure reuses the shared Cloudflare Tunnel (tunnel.yml) -> Traefik, like unholyclaude.yml:
+# no host port. The app is a shell into the projects, and the first visitor sets its only
+# account's password, so Cloudflare Access has to be in front before the hostname exists.
+#
+# One-time setup, in this order:
+#   1. Zero Trust -> Access -> Applications -> self-hosted app on claude.dieck-labs.de
+#      with a policy that admits only you.
+#   2. Zero Trust -> the shared tunnel -> "Public Hostname" -> claude.dieck-labs.de
+#      -> HTTP -> traefik:80 (as the other *.dieck-labs.de hostnames are wired).
+#   3. Deploy, open the hostname, create the account (username + password).
+#   4. Log Claude in with the Pro/Max subscription: either open the Shell tab, run `claude`,
+#      then /login and paste the code, or run `claude setup-token` on another machine and
+#      put the token into CLAUDE_CODE_OAUTH_TOKEN below. No API key is passed in, because
+#      Claude Code bills an API key in preference to the subscription login.
+#   5. Settings -> Tools: CloudCLI starts with all Claude tools disabled. Allow what you need.
+#
+# Portainer stack "Environment variables":
+#   WORKSPACES_HOST_PATH     absolute host dir with the projects, mounted as /workspaces
+#                            (e.g. /mnt/projects). Files are written as uid 1000.
+#   CLAUDE_CODE_OAUTH_TOKEN  optional, subscription token from `claude setup-token`
+#   TZ                       optional, default Europe/Berlin
+
+services:
+  claudecodeui:
+    image: claudecodeui:local
+    pull_policy: build
+    build:
+      context: ./claudecodeui
+    container_name: claudecodeui
+    restart: unless-stopped
+    init: true
+    environment:
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      TZ: ${TZ:-Europe/Berlin}
+    volumes:
+      - ${WORKSPACES_HOST_PATH:?absolute host path with your projects}:/workspaces
+      # The whole home: CloudCLI's account database (~/.cloudcli), Claude's login and
+      # settings (~/.claude, ~/.claude.json), git config and SSH keys survive redeploys.
+      - claudecodeui-home:/home/node
+    networks:
+      - apps
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=apps"
+      - "traefik.http.routers.claudecodeui.rule=Host(`claude.dieck-labs.de`)"
+      - "traefik.http.routers.claudecodeui.entrypoints=web"
+      - "traefik.http.routers.claudecodeui.middlewares=crowdsec@docker"
+      - "traefik.http.services.claudecodeui.loadbalancer.server.port=3001"
+
+volumes:
+  claudecodeui-home:
+
+networks:
+  apps:
+    external: true

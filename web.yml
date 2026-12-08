@@ -29,6 +29,11 @@ services:
       - crowdsec
     command:
       - "--entrypoints.web.address=:80"
+      # Traefik 3.6 answers 400 to any path with an encoded slash (%2F) unless the entrypoint allows it.
+      # Claude Code UI (claudecodeui.yml) loads plugin files as /api/plugins/<name>/assets/dist%2Findex.js.
+      # The routers match on Host(); only umami's two Path() routers look at the path, and they lead to the
+      # same umami service, so an encoded slash can at most skip CrowdSec for /api/send and /getinfo.js.
+      - "--entrypoints.web.http.encodedCharacters.allowEncodedSlash=true"
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
       - "--accesslog=true"

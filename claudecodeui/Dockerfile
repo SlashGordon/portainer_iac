@@ -20,7 +20,9 @@ RUN npm install -g --no-audit --no-fund \
  && npm cache clean --force \
  && corepack enable \
  && cloudcli version \
- && claude --version
+ && claude --version \
+ && mkdir -p /workspaces \
+ && chown node:node /workspaces
 
 # Runs as the image's `node` user (uid 1000): Claude Code refuses to skip permission
 # prompts as root, and files it writes into the mounted projects belong to uid 1000.

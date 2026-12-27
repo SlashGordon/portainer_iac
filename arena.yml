@@ -28,6 +28,20 @@ services:
     environment:
       # The web pages that may connect: the Android app, the iOS app and `pnpm run dev`.
       ARENA_ORIGINS: "https://localhost,capacitor://localhost,http://localhost:5173,http://127.0.0.1:5173"
+      # At most 16 connections at once from one address. The server sees only Traefik, so it reads the
+      # player's address from the header that Cloudflare sets. The tunnel is the only way in from the
+      # internet, and Cloudflare overwrites the header there.
+      ARENA_ADDRESS_HEADER: "CF-Connecting-IP"
+      ARENA_PER_ADDRESS: "16"
+      # Without the lines below anyone who knows the address can play. With them the server asks for
+      # a proof from Google Play or Apple; set up both together, or the other phones play with bots.
+      # The keys come from the Play Console and belong into files that the user nobody can read, not
+      # into this repository. arena/README.md in the evolutionblackhole repository has the steps.
+      # ARENA_MIN_VERSION: "1.17.0"
+      # ARENA_APPLE_APP: "99Z87FSP3T.de.diecklabs.evolutionblackhole"
+      # ARENA_PLAY_PACKAGE: "de.diecklabs.evolutionblackhole"
+      # ARENA_PLAY_DECRYPTION_KEY_FILE: "/run/secrets/play-decryption"
+      # ARENA_PLAY_VERIFICATION_KEY_FILE: "/run/secrets/play-verification"
     networks:
       - arena
     labels:

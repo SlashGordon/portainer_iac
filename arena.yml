@@ -1,0 +1,37 @@
+# The game server of the arena in Evolution of a Black Hole, for testing at home.
+#
+# The release workflow of the evolutionblackhole repository builds the image on this Docker host
+# (evolutionblackhole-arena:latest and one tag per version), so Portainer never pulls it. A release
+# does not restart the server: redeploy this stack to go to the new image.
+#
+# http://<docker-host>:8790/status shows who plays. The port is reachable from the whole LAN.
+# How a development build of the game connects to it: arena/README.md in the evolutionblackhole
+# repository.
+
+services:
+  arena:
+    image: evolutionblackhole-arena:latest
+    pull_policy: never
+    container_name: evolutionblackhole-arena
+    restart: unless-stopped
+    ports:
+      - "8790:8790"
+    # The server takes up to 1024 connections and each one is an open file.
+    ulimits:
+      nofile: 4096
+    # The rooms step 20 times a second and must not wait for Gitea, the release builds or the
+    # Android emulator. With 512 players the server needs about a third of a core and 90 MB.
+    #
+    # CPU: under load the kernel shares it out by weight. A container without cpu_shares has the
+    # default weight, the jobs of the Gitea runner less (gitea.yml), and this one several times the
+    # default. While the server is idle, the others can use everything. cpus is a ceiling, so that
+    # a bug in the server cannot take the host.
+    cpu_shares: 8192
+    cpus: 2
+    # Memory: the kernel leaves the reserved part alone while it can take memory from others. If the
+    # host runs out, oom_score_adj makes it end other processes first. mem_limit is the ceiling, and
+    # the same number in memswap_limit keeps the server out of swap.
+    mem_reservation: 256m
+    mem_limit: 512m
+    memswap_limit: 512m
+    oom_score_adj: -500

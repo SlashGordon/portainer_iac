@@ -11,10 +11,11 @@
 # /status on either shows who plays. How a development build of the game connects:
 # arena/README.md in the evolutionblackhole repository.
 #
-# One-time setup: Cloudflare Zero Trust -> the shared tunnel -> "Public Hostname" tab -> add
-# arena.dieck-labs.de -> HTTP -> traefik:80 (as the other *.dieck-labs.de hostnames are wired).
-# No Access policy with a login on this hostname: the game cannot sign in, so its WebSocket would
-# be turned away and everyone would play with bots on their own device.
+# In Cloudflare Zero Trust:
+#   - The shared tunnel sends arena.dieck-labs.de to http://traefik:80, as the other hostnames.
+#   - The Access app "Arena game server (public)" lets everyone in without a login. Without it the
+#     app for *.dieck-labs.de would ask for one away from home. The game cannot sign in, so its
+#     WebSocket would be turned away and the player would get bots on their own device.
 
 services:
   arena:

@@ -48,12 +48,20 @@ services:
       - "traefik.http.middlewares.crowdsec.plugin.crowdsec-bouncer.crowdseclapihost=crowdsec:8080"
       - "traefik.http.middlewares.crowdsec.plugin.crowdsec-bouncer.crowdsecLapiKeyFile=/run/secrets/crowdsec_bouncer_key"
       - "traefik.http.middlewares.crowdsec.plugin.crowdsec-bouncer.forwardedHeadersCustomName=CF-Connecting-IP"
+      # The arena server (arena.yml) shares a network with Traefik. If somebody took it over, it could ask
+      # Traefik for vault.dieck-labs.de and the other hosts from there, past the tunnel and its login. So
+      # whatever comes from its network gets a 418 and nothing else, before any other router is asked.
+      - "traefik.http.routers.from-arena.rule=ClientIP(`10.213.7.0/28`)"
+      - "traefik.http.routers.from-arena.entrypoints=web"
+      - "traefik.http.routers.from-arena.priority=1000000"
+      - "traefik.http.routers.from-arena.service=noop@internal"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - traefik-access-logs:/var/log/traefik
     networks:
       - cloudflare
       - apps
+      - arena
 
   portfoliomanager-web-dev:
     image: nginx:alpine
@@ -162,6 +170,19 @@ networks:
   apps:
     name: apps
     driver: bridge
+  # Only Traefik and the arena server (arena.yml), the one container here that strangers talk to without
+  # a login. internal: no way out to the LAN or the internet. isolated: the host has no address in it
+  # either, so its ports are out of reach (needs Docker 28 or later).
+  # The router from-arena above goes by this subnet.
+  arena:
+    name: arena
+    driver: bridge
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+    ipam:
+      config:
+        - subnet: 10.213.7.0/28
   monitoring_net:
     external: true
 

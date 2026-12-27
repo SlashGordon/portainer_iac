@@ -4,12 +4,14 @@
 # (evolutionblackhole-arena:latest and one tag per version), so Portainer never pulls it. A release
 # does not restart the server: redeploy this stack to go to the new image.
 #
-# Two ways in:
-#   wss://arena.dieck-labs.de   through the shared Cloudflare Tunnel (tunnel.yml) -> Traefik, like
-#                               vaultwarden.yml. The apps need this one, they refuse ws://.
-#   ws://<docker-host>:8790     directly, from the LAN.
-# /status on either shows who plays. How a development build of the game connects:
-# arena/README.md in the evolutionblackhole repository.
+# The way in is wss://arena.dieck-labs.de, through the shared Cloudflare Tunnel (tunnel.yml) and
+# Traefik, like vaultwarden.yml. /status there shows who plays. How a development build of the game
+# connects: arena/README.md in the evolutionblackhole repository.
+#
+# Strangers talk to this server without a login, so it has a network of its own (arena, in web.yml)
+# with nobody but Traefik in it. From there it reaches neither the other stacks nor the host, the LAN
+# or the internet, and Traefik answers nothing that it asks. That network cannot publish a port, so
+# there is none on the LAN. Deploy web.yml first: it creates the network.
 #
 # In Cloudflare Zero Trust:
 #   - The shared tunnel sends arena.dieck-labs.de to http://traefik:80, as the other hostnames.
@@ -26,17 +28,20 @@ services:
     environment:
       # The web pages that may connect: the Android app, the iOS app and `pnpm run dev`.
       ARENA_ORIGINS: "https://localhost,capacitor://localhost,http://localhost:5173,http://127.0.0.1:5173"
-    ports:
-      - "8790:8790"
     networks:
-      - apps
+      - arena
     labels:
       - "traefik.enable=true"
-      - "traefik.docker.network=apps"
+      - "traefik.docker.network=arena"
       - "traefik.http.routers.arena.rule=Host(`arena.dieck-labs.de`)"
       - "traefik.http.routers.arena.entrypoints=web"
       - "traefik.http.routers.arena.middlewares=crowdsec@docker"
       - "traefik.http.services.arena.loadbalancer.server.port=8790"
+    # The server runs as nobody and needs no rights of its own.
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     # The server takes up to 1024 connections and each one is an open file.
     ulimits:
       nofile: 4096
@@ -58,5 +63,5 @@ services:
     oom_score_adj: -500
 
 networks:
-  apps:
+  arena:
     external: true

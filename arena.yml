@@ -5,8 +5,8 @@
 # does not restart the server: redeploy this stack to go to the new image.
 #
 # The way in is wss://arena.dieck-labs.de, through the shared Cloudflare Tunnel (tunnel.yml) and
-# Traefik, like vaultwarden.yml. /status there shows who plays. How a development build of the game
-# connects: arena/README.md in the evolutionblackhole repository.
+# Traefik, like vaultwarden.yml. /status there shows who plays, after a login. How a development
+# build of the game connects: arena/README.md in the evolutionblackhole repository.
 #
 # Strangers talk to this server without a login, so it has a network of its own (arena, in web.yml)
 # with nobody but Traefik in it. From there it reaches neither the other stacks nor the host, the LAN
@@ -18,6 +18,9 @@
 #   - The Access app "Arena game server (public)" lets everyone in without a login. Without it the
 #     app for *.dieck-labs.de would ask for one away from home. The game cannot sign in, so its
 #     WebSocket would be turned away and the player would get bots on their own device.
+#   - The Access app "Arena statistics (private)" covers arena.dieck-labs.de/stats* and /status* and
+#     lets in by email login only, at home too, like /admin of the feedback board. It has to be there
+#     for both: the public app above would show them to everyone.
 
 services:
   arena:
@@ -33,15 +36,23 @@ services:
       # internet, and Cloudflare overwrites the header there.
       ARENA_ADDRESS_HEADER: "CF-Connecting-IP"
       ARENA_PER_ADDRESS: "16"
-      # Without the lines below anyone who knows the address can play. With them the server asks for
-      # a proof from Google Play or Apple; set up both together, or the other phones play with bots.
-      # The keys come from the Play Console and belong into files that the user nobody can read, not
-      # into this repository. arena/README.md in the evolutionblackhole repository has the steps.
+      # The page /stats: how many played, in which room and when, with latency and load. Sums for each
+      # hour, without addresses and names.
+      ARENA_STATS: "/data/stats.txt"
+      # Only the real app gets in: it shows a proof from Google Play or Apple. Keep both set up, or
+      # the other phones play with bots. A build that is not from a store plays with bots too. The
+      # Play keys are the secrets below, unpacked from secrets/credentials.enc.yml. arena/README.md
+      # in the evolutionblackhole repository has the steps.
+      ARENA_APPLE_APP: "99Z87FSP3T.de.diecklabs.evolutionblackhole"
+      ARENA_PLAY_PACKAGE: "de.diecklabs.evolutionblackhole"
+      ARENA_PLAY_DECRYPTION_KEY_FILE: "/run/secrets/arena_play_decryption_key"
+      ARENA_PLAY_VERIFICATION_KEY_FILE: "/run/secrets/arena_play_verification_key"
       # ARENA_MIN_VERSION: "1.17.0"
-      # ARENA_APPLE_APP: "99Z87FSP3T.de.diecklabs.evolutionblackhole"
-      # ARENA_PLAY_PACKAGE: "de.diecklabs.evolutionblackhole"
-      # ARENA_PLAY_DECRYPTION_KEY_FILE: "/run/secrets/play-decryption"
-      # ARENA_PLAY_VERIFICATION_KEY_FILE: "/run/secrets/play-verification"
+    secrets:
+      - arena_play_decryption_key
+      - arena_play_verification_key
+    volumes:
+      - arena-stats:/data
     networks:
       - arena
     labels:
@@ -75,6 +86,15 @@ services:
     mem_limit: 512m
     memswap_limit: 512m
     oom_score_adj: -500
+
+volumes:
+  arena-stats:
+
+secrets:
+  arena_play_decryption_key:
+    file: /opt/portainer_iac/secrets/secrets/arena/play_decryption_key
+  arena_play_verification_key:
+    file: /opt/portainer_iac/secrets/secrets/arena/play_verification_key
 
 networks:
   arena:
